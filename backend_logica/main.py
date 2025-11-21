@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.responses import PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 import requests
@@ -6,6 +6,9 @@ import json
 import pandas as pd
 from io import StringIO
 from typing import List, Dict
+from routes import ia_recipes
+from routes.ia_recipes import RecipeResponse, get_random_recipe_title
+
 
 app = FastAPI(
     title="Mercadona Category API",
@@ -100,3 +103,50 @@ def best_prices(category_id: int, lang: str = "es", wh: str = "vlc1"):
             }
 
     return {"items": list(mejores.values())}
+
+@app.post("/ia/recipe/suggest", response_model=ia_recipes.RecipeResponse)
+def suggest_recipe_main(
+    payload: ia_recipes.RecipeRequest,
+    db = Depends(ia_recipes.get_db)
+):
+    """
+    Versión del endpoint /ia/recipe/suggest definida directamente en main.py,
+    usando la lógica y modelos que ya tienes en routes/ia_recipes.py
+    """
+    cur = db.cursor(dictionary=True)
+    focus = (payload.focus or "").lower()
+    recipe_title = get_random_recipe_title(cur)
+    # Puedes ajustar estos valores por defecto según lo que quieras
+    if focus == "ahorrar":
+        # receta muy barata, sin límite de kcal
+        max_price = 100.0
+        max_kcal = None
+    elif focus == "dieta":
+        # receta “de dieta”: límite de kcal razonable, precio más laxo
+        max_price = 10.0
+        max_kcal = 600.0
+    else:
+        # sin enfoque: límites neutrales o sin límites
+        max_price = None
+        max_kcal = None
+
+    cur = db.cursor(dictionary=True)
+
+    # Usamos la función de ia_recipes para construir la receta
+    r = ia_recipes.build_single_recipe(
+        cur,
+        name=recipe_title,
+        max_price=max_price,
+        max_kcal=max_kcal,
+        focus=focus
+    )
+
+    cur.close()
+
+    if not r:
+        raise HTTPException(
+            status_code=404,
+            detail="No se ha podido generar ninguna receta con los parámetros actuales."
+        )
+
+    return r

@@ -2,6 +2,7 @@
     declare(strict_types=1);
 
     use App\Controllers\AuthController;
+    use App\Controllers\PreferencesController;
 
     autoload();
     if (session_status() !== PHP_SESSION_ACTIVE) 
@@ -49,14 +50,10 @@
         break;
 
         // Guardar preferencias (gustos/intolerancias) antes de buscar precios
+        // index.php
         case 'preferences.save':
-            if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-                (new AuthController())->savePreferences();
-            } else {
-                http_response_code(405);
-                echo 'Método no permitido';
-            }
-        break;
+            (new PreferencesController())->save();
+            exit; 
 
         // Dashboard simple (puedes luego crear una vista propia)
         case 'dashboard':
